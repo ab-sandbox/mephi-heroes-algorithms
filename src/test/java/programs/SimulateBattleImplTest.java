@@ -160,6 +160,127 @@ class SimulateBattleImplTest {
         );
     }
 
+    @Test
+    void shouldPreserveOrderForEqualAttackValues() {
+        Unit p1 = unit("P1", 20);
+        Unit p2 = unit("P2", 20);
+        Unit p3 = unit("P3", 20);
+        Unit enemy = unit("Enemy", 10);
+
+        program(p1, () -> null);
+        program(p2, () -> null);
+        program(p3, () -> kill(enemy));
+        program(enemy, () -> null);
+
+        runBattle(army(p1, p2, p3), army(enemy));
+
+        assertEquals(List.of("P1", "Enemy", "P2", "P3"), turns);
+    }
+
+    @Test
+    void shouldNotRegisterSameCasualtyTwice() {
+        Unit p1 = unit("P1", 50);
+        Unit p2 = unit("P2", 30);
+        Unit p3 = unit("P3", 10);
+
+        Unit c1 = unit("C1", 40);
+        Unit c2 = unit("C2", 20);
+
+        program(p1, () -> kill(c1));
+        program(p2, () -> c1);
+        program(p3, () -> kill(c2));
+
+        program(c1, () -> fail("Dead unit must not attack"));
+        program(c2, () -> null);
+
+        runBattle(army(p1, p2, p3), army(c1, c2));
+
+        assertEquals(List.of("P1", "C2", "P2", "P3"), turns);
+    }
+
+    @Test
+    void shouldHandleAttackWithoutAvailablePath() {
+        Unit player = unit("Player", 20);
+        Unit enemy = unit("Enemy", 10);
+
+        program(player, new Supplier<>() {
+            private int attempts;
+
+            @Override
+            public Unit get() {
+                return ++attempts == 1
+                        ? player
+                        : kill(enemy);
+            }
+        });
+
+        program(enemy, () -> null);
+
+        runBattle(army(player), army(enemy));
+
+        assertEquals(List.of("Player", "Enemy", "Player"), turns);
+        assertTrue(player.isAlive());
+        assertFalse(enemy.isAlive());
+    }
+
+    @Test
+    void shouldPreserveOriginalArmyCollections() {
+        Unit player = unit("Player", 20);
+        Unit enemy = unit("Enemy", 10);
+
+        Army playerArmy = army(player);
+        Army computerArmy = army(enemy);
+
+        program(player, () -> kill(enemy));
+
+        runBattle(playerArmy, computerArmy);
+
+        assertEquals(List.of(player), playerArmy.getUnits());
+        assertEquals(List.of(enemy), computerArmy.getUnits());
+
+        assertTrue(player.isAlive());
+        assertFalse(enemy.isAlive());
+    }
+
+    @Test
+    void shouldHandleLargeArmies() {
+        int armySize = 10_000;
+
+        List<Unit> players = new ArrayList<>();
+        List<Unit> computers = new ArrayList<>();
+
+        for (int i = 0; i < armySize; i++) {
+            players.add(unit("Player-" + i, 20));
+            computers.add(unit("Computer-" + i, 10));
+        }
+
+        for (int i = 0; i < armySize; i++) {
+            Unit player = players.get(i);
+            Unit computer = computers.get(i);
+
+            program(player, () -> kill(computer));
+
+            program(computer, () -> {
+                assertTrue(computer.isAlive(),
+                        "Dead unit must not attack");
+                return null;
+            });
+        }
+
+        Army playerArmy = new Army(players);
+        Army computerArmy = new Army(computers);
+
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(5),
+                () -> simulator.simulate(playerArmy, computerArmy)
+        );
+
+        assertEquals(2 * armySize - 1, turns.size());
+
+        assertTrue(players.stream().allMatch(Unit::isAlive));
+        assertTrue(computers.stream().noneMatch(Unit::isAlive));
+    }
+
     private void runBattle(Army player, Army computer) {
         assertTimeoutPreemptively(
                 Duration.ofSeconds(2),
