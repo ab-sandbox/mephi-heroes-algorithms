@@ -17,7 +17,29 @@ public class SuitableForAttackUnitsFinderImpl
             List<List<Unit>> unitsByRow,
             boolean isLeftArmyTarget) {
 
-        boolean[][] occupied = new boolean[ARMY_WIDTH][FIELD_HEIGHT];
+        boolean[][] occupied = buildOccupancyGrid(unitsByRow);
+        int direction = isLeftArmyTarget ? 1 : -1;
+
+        List<Unit> suitableUnits = new ArrayList<>();
+
+        for (int row = 0; row < ARMY_WIDTH; row++) {
+            int adjacentRow = row + direction;
+
+            for (Unit unit : unitsByRow.get(row)) {
+                if (isExposed(unit, adjacentRow, occupied)) {
+                    suitableUnits.add(unit);
+                }
+            }
+        }
+
+        return suitableUnits;
+    }
+
+    private boolean[][] buildOccupancyGrid(
+            List<List<Unit>> unitsByRow) {
+
+        boolean[][] occupied =
+                new boolean[ARMY_WIDTH][FIELD_HEIGHT];
 
         for (int row = 0; row < ARMY_WIDTH; row++) {
             for (Unit unit : unitsByRow.get(row)) {
@@ -27,27 +49,23 @@ public class SuitableForAttackUnitsFinderImpl
             }
         }
 
-        List<Unit> suitableUnits = new ArrayList<>();
-        int direction = isLeftArmyTarget ? 1 : -1;
+        return occupied;
+    }
 
-        for (int row = 0; row < ARMY_WIDTH; row++) {
-            int adjacentRow = row + direction;
+    private boolean isExposed(
+            Unit unit,
+            int adjacentRow,
+            boolean[][] occupied) {
 
-            for (Unit unit : unitsByRow.get(row)) {
-                if (!unit.isAlive()) {
-                    continue;
-                }
-
-                boolean outsideArmy =
-                        adjacentRow < 0 || adjacentRow >= ARMY_WIDTH;
-
-                if (outsideArmy
-                    || !occupied[adjacentRow][unit.getyCoordinate()]) {
-                    suitableUnits.add(unit);
-                }
-            }
+        if (!unit.isAlive()) {
+            return false;
         }
 
-        return suitableUnits;
+        return isOutsideArmy(adjacentRow)
+               || !occupied[adjacentRow][unit.getyCoordinate()];
+    }
+
+    private boolean isOutsideArmy(int row) {
+        return row < 0 || row >= ARMY_WIDTH;
     }
 }
